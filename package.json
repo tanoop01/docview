@@ -1,0 +1,21 @@
+{
+  "name": "docview-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Universal, Reusable, Cross-Platform Document Viewing Infrastructure",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "bundle:embedded": "node scripts/bundle-embedded-viewer.mjs"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3",
+    "turbo": "^2.4.4",
+    "typescript": "^5.8.2"
+  },
+  "packageManager": "pnpm@12.18.0"
+}
+

@@ -1,0 +1,18 @@
+{
+  "name": "@docview/viewer-bridge",
+  "version": "1.0.0",
+  "description": "Cross-platform bidirectional communication bridge between DocView viewer and host applications (React, Flutter, iframe)",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs,esm --dts",
+    "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
+    "lint": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.2"
+  }
+}
+

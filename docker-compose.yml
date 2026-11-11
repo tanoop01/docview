@@ -1,0 +1,107 @@
+version: '3.8'
+
+services:
+  # 1. Hosted Document Viewer
+  viewer:
+    build:
+      context: .
+      dockerfile: apps/viewer/Dockerfile
+    container_name: docview-viewer
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=http://localhost:4000
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - docview-net
+
+  # 2. Backend API
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: docview-api
+    ports:
+      - "4000:4000"
+    environment:
+      - PORT=4000
+      - NODE_ENV=production
+      - API_BASE_URL=http://localhost:4000
+      - VIEWER_BASE_URL=http://localhost:3000
+      - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001
+      - MONGODB_URI=mongodb://mongodb:27017/docview
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - SESSION_DEFAULT_TTL_SECONDS=7200
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - docview-net
+
+  # 3. Office Conversion Worker
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    container_name: docview-worker
+    environment:
+      - NODE_ENV=production
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - LIBREOFFICE_PATH=/usr/bin/soffice
+      - TEMP_STORAGE_DIR=/tmp/docview
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - docview-net
+
+  # 4. MongoDB Database
+  mongodb:
+    image: mongo:7.0
+    container_name: docview-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - docview-net
+
+  # 5. Redis Cache & Job Queue
+  redis:
+    image: redis:7.2-alpine
+    container_name: docview-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - docview-net
+
+volumes:
+  mongo-data:
+  redis-data:
+
+networks:
+  docview-net:
+    driver: bridge
