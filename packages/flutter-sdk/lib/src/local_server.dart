@@ -44,6 +44,7 @@ class LocalDocumentServer {
 
         request.response.headers.contentType = ContentType('application', 'pdf');
         request.response.headers.add('Accept-Ranges', 'bytes');
+        request.response.headers.add('Content-Disposition', 'inline; filename="$_filename"');
 
         final rangeHeader = request.headers.value('range');
 

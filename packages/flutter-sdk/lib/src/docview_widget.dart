@@ -1,6 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'models.dart';
@@ -12,7 +11,7 @@ class DocView extends StatefulWidget {
   final String? source;
 
   /// Local device file (rendered offline without uploading)
-  final File? file;
+  final dynamic file;
 
   /// Raw document bytes
   final Uint8List? bytes;
@@ -69,7 +68,6 @@ class DocView extends StatefulWidget {
 class _DocViewState extends State<DocView> {
   late final WebViewController _webViewController;
   LocalDocumentServer? _localServer;
-  bool _isViewerReady = false;
 
   @override
   void initState() {
@@ -104,7 +102,6 @@ class _DocViewState extends State<DocView> {
 
       switch (type) {
         case 'VIEWER_READY':
-          _isViewerReady = true;
           widget.onReady?.call();
           await _sendDocumentToViewer();
           break;
@@ -128,14 +125,15 @@ class _DocViewState extends State<DocView> {
 
   Future<void> _sendDocumentToViewer() async {
     String? targetUrl;
+    String filename = widget.filename ?? 'document.pdf';
 
-    if (widget.file != null || widget.bytes != null) {
+    if (!kIsWeb && (widget.file != null || widget.bytes != null)) {
       // Start local loopback server with HTTP Range requests
       _localServer = LocalDocumentServer();
       await _localServer!.start(
         file: widget.file,
         bytes: widget.bytes,
-        filename: widget.filename ?? widget.file?.path.split(Platform.pathSeparator).last,
+        filename: filename,
       );
       targetUrl = _localServer!.url;
     } else if (widget.source != null) {
@@ -156,7 +154,7 @@ class _DocViewState extends State<DocView> {
         'source': {
           'type': 'url',
           'url': targetUrl,
-          'filename': widget.filename ?? (widget.file?.path.split(Platform.pathSeparator).last ?? 'document.pdf'),
+          'filename': filename,
         },
         'config': {
           'theme': themeStr,
