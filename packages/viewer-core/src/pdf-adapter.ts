@@ -27,10 +27,22 @@ export class PdfDocumentAdapter {
     let loadingTask: any;
 
     if (source.type === 'local_bytes' && source.data) {
-      const data =
-        typeof source.data === 'string'
-          ? Uint8Array.from(atob(source.data), (c) => c.charCodeAt(0))
-          : source.data;
+      let data: Uint8Array;
+      const rawData = source.data as any;
+      if (typeof rawData === 'string') {
+        data = Uint8Array.from(atob(rawData), (c) => c.charCodeAt(0));
+      } else if (rawData instanceof Uint8Array) {
+        data = rawData;
+      } else if (rawData instanceof ArrayBuffer) {
+        data = new Uint8Array(rawData);
+      } else if (ArrayBuffer.isView(rawData)) {
+        data = new Uint8Array(rawData.buffer, rawData.byteOffset, rawData.byteLength);
+      } else if (typeof rawData === 'object' && rawData !== null) {
+        data = new Uint8Array(Object.values(rawData));
+      } else {
+        throw new Error('Unsupported binary data type for local_bytes');
+      }
+
       loadingTask = pdfjsLib.getDocument({
         data,
         cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',

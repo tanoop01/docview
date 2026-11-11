@@ -7,6 +7,7 @@ import React, {
   forwardRef,
   useState,
   useMemo,
+  useCallback,
 } from 'react';
 import { HostBridge, DocViewConfig } from '@docview/viewer-bridge';
 import { DocViewProps, DocViewRef } from './types';
@@ -36,7 +37,6 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const hostBridge = useMemo(() => new HostBridge(), []);
   const [isViewerReady, setIsViewerReady] = useState(false);
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
 
   // Expose imperative handle
   useImperativeHandle(ref, () => ({
@@ -60,77 +60,94 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
     },
   }));
 
-  // Handle local File or Blob objects
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
+  const config: DocViewConfig = useMemo(
+    () => ({
+      theme,
+      allowDownload,
+      allowPrint,
+      allowFullscreen,
+      initialPage,
+      initialZoom,
+      showToolbar,
+      showSidebar,
+    }),
+    [theme, allowDownload, allowPrint, allowFullscreen, initialPage, initialZoom, showToolbar, showSidebar]
+  );
 
-    if (source instanceof Blob || (typeof File !== 'undefined' && source instanceof File)) {
-      const url = URL.createObjectURL(source);
-      setBlobUrl(url);
-      return () => {
-        URL.revokeObjectURL(url);
-      };
-    } else {
-      setBlobUrl(null);
-    }
-  }, [source]);
-
-  // Construct iframe viewer URL
+  // Construct iframe viewer URL (avoid cross-origin blob: URLs in query string!)
   const iframeSrc = useMemo(() => {
     const base = hostedUrl.replace(/\/$/, '');
 
     // Case A: Session-based
-    if (typeof source === 'object' && 'sessionId' in source) {
+    if (typeof source === 'object' && source !== null && 'sessionId' in source) {
       return `${base}/view/${source.sessionId}`;
     }
 
-    // Case B: Direct URL or local Blob URL
-    const activeUrl = blobUrl || (typeof source === 'string' ? source : null);
-    if (!activeUrl) return `${base}`;
-
     const params = new URLSearchParams({
-      url: activeUrl,
       theme,
       allowDownload: String(allowDownload),
       allowPrint: String(allowPrint),
     });
 
-    return `${base}?${params.toString()}`;
-  }, [hostedUrl, source, blobUrl, theme, allowDownload, allowPrint]);
+    // Case B: Direct remote URL (string)
+    if (typeof source === 'string' && !source.startsWith('blob:')) {
+      params.set('url', source);
+    }
 
-  // Connect HostBridge to iframe
+    return `${base}?${params.toString()}`;
+  }, [hostedUrl, source, theme, allowDownload, allowPrint]);
+
+  // Transmit document to viewer via postMessage
+  const dispatchDocument = useCallback(async () => {
+    if (!isViewerReady || !source) return;
+
+    if (source instanceof Blob || (typeof File !== 'undefined' && source instanceof File)) {
+      try {
+        const buffer = await source.arrayBuffer();
+        const uint8 = new Uint8Array(buffer);
+        hostBridge.send({
+          type: 'OPEN_DOCUMENT',
+          payload: {
+            source: {
+              type: 'local_bytes',
+              data: uint8,
+              filename: filename || (source instanceof File ? source.name : 'document.pdf'),
+            },
+            config,
+          },
+        });
+      } catch (err: any) {
+        onError?.({ code: 'FILE_READ_ERROR', message: err?.message || 'Failed to read local file bytes' });
+      }
+    } else if (typeof source === 'string') {
+      hostBridge.send({
+        type: 'OPEN_DOCUMENT',
+        payload: {
+          source: {
+            type: 'url',
+            url: source,
+            filename: filename || source.split('/').pop()?.split('?')[0] || 'document.pdf',
+          },
+          config,
+        },
+      });
+    }
+  }, [isViewerReady, source, filename, config, hostBridge, onError]);
+
+  // Dispatch whenever viewer becomes ready OR when source updates
+  useEffect(() => {
+    if (isViewerReady) {
+      dispatchDocument();
+    }
+  }, [isViewerReady, dispatchDocument]);
+
+  // Connect HostBridge to iframe & wire callbacks
   useEffect(() => {
     hostBridge.setIframe(iframeRef.current);
 
     const unsubReady = hostBridge.on('VIEWER_READY', () => {
       setIsViewerReady(true);
       onReady?.();
-
-      // Configure viewer upon readiness
-      const config: DocViewConfig = {
-        theme,
-        allowDownload,
-        allowPrint,
-        allowFullscreen,
-        initialPage,
-        initialZoom,
-        showToolbar,
-        showSidebar,
-      };
-
-      if (blobUrl || typeof source === 'string') {
-        hostBridge.send({
-          type: 'OPEN_DOCUMENT',
-          payload: {
-            source: {
-              type: 'url',
-              url: blobUrl || (source as string),
-              filename: filename || (source instanceof File ? source.name : 'document.pdf'),
-            },
-            config,
-          },
-        });
-      }
     });
 
     const unsubLoaded = hostBridge.on('DOCUMENT_LOADED', (payload) => {
@@ -159,17 +176,6 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
     };
   }, [
     hostBridge,
-    source,
-    blobUrl,
-    filename,
-    theme,
-    allowDownload,
-    allowPrint,
-    allowFullscreen,
-    initialPage,
-    initialZoom,
-    showToolbar,
-    showSidebar,
     onReady,
     onDocumentLoaded,
     onPageChanged,
