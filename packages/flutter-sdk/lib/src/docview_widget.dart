@@ -1,12 +1,9 @@
-import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 import 'models.dart';
-import 'local_server.dart';
 import 'docview_controller.dart';
+import 'view/docview_platform_view.dart';
 
-class DocView extends StatefulWidget {
+class DocView extends StatelessWidget {
   /// Remote document URL
   final String? source;
 
@@ -14,7 +11,7 @@ class DocView extends StatefulWidget {
   final dynamic file;
 
   /// Raw document bytes
-  final Uint8List? bytes;
+  final dynamic bytes;
 
   /// Optional filename override
   final String? filename;
@@ -62,121 +59,22 @@ class DocView extends StatefulWidget {
         super(key: key);
 
   @override
-  State<DocView> createState() => _DocViewState();
-}
-
-class _DocViewState extends State<DocView> {
-  late final WebViewController _webViewController;
-  LocalDocumentServer? _localServer;
-
-  @override
-  void initState() {
-    super.initState();
-    _initializeWebView();
-  }
-
-  void _initializeWebView() {
-    _webViewController = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(
-        widget.theme == DocViewTheme.light ? Colors.white : const Color(0xFF1E1E1E),
-      )
-      ..addJavaScriptChannel(
-        'DocViewChannel',
-        onMessageReceived: (JavaScriptMessage message) {
-          _handleInboundMessage(message.message);
-        },
-      );
-
-    widget.controller?.attach(_webViewController);
-
-    // Load bundled local assets
-    _webViewController.loadFlutterAsset('packages/docview_flutter/assets/viewer/index.html');
-  }
-
-  Future<void> _handleInboundMessage(String messageStr) async {
-    try {
-      final Map<String, dynamic> data = jsonDecode(messageStr);
-      final type = data['type'] as String?;
-      final payload = data['payload'] as Map<String, dynamic>? ?? {};
-
-      switch (type) {
-        case 'VIEWER_READY':
-          widget.onReady?.call();
-          await _sendDocumentToViewer();
-          break;
-
-        case 'DOCUMENT_LOADED':
-          widget.onDocumentLoaded?.call(DocumentLoadedInfo.fromJson(payload));
-          break;
-
-        case 'PAGE_CHANGED':
-          widget.onPageChanged?.call(PageChangeInfo.fromJson(payload));
-          break;
-
-        case 'DOCUMENT_ERROR':
-          widget.onError?.call(DocumentErrorInfo.fromJson(payload));
-          break;
-      }
-    } catch (e) {
-      debugPrint('[DocView Flutter Bridge] Error parsing message: $e');
-    }
-  }
-
-  Future<void> _sendDocumentToViewer() async {
-    String? targetUrl;
-    String filename = widget.filename ?? 'document.pdf';
-
-    if (!kIsWeb && (widget.file != null || widget.bytes != null)) {
-      // Start local loopback server with HTTP Range requests
-      _localServer = LocalDocumentServer();
-      await _localServer!.start(
-        file: widget.file,
-        bytes: widget.bytes,
-        filename: filename,
-      );
-      targetUrl = _localServer!.url;
-    } else if (widget.source != null) {
-      targetUrl = widget.source!;
-    }
-
-    if (targetUrl == null) return;
-
-    final themeStr = widget.theme == DocViewTheme.light
-        ? 'light'
-        : widget.theme == DocViewTheme.dark
-            ? 'dark'
-            : 'system';
-
-    final openMsg = jsonEncode({
-      'type': 'OPEN_DOCUMENT',
-      'payload': {
-        'source': {
-          'type': 'url',
-          'url': targetUrl,
-          'filename': filename,
-        },
-        'config': {
-          'theme': themeStr,
-          'allowDownload': widget.allowDownload,
-          'allowPrint': widget.allowPrint,
-          'initialPage': widget.initialPage,
-        },
-      },
-    });
-
-    await _webViewController.runJavaScript('window.__docview_dispatchInbound__($openMsg);');
-  }
-
-  @override
-  void dispose() {
-    widget.controller?.detach();
-    _localServer?.stop();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return WebViewWidget(controller: _webViewController);
+    return buildPlatformDocView(
+      key: key,
+      source: source,
+      file: file,
+      bytes: bytes,
+      filename: filename,
+      theme: theme,
+      allowDownload: allowDownload,
+      allowPrint: allowPrint,
+      initialPage: initialPage,
+      controller: controller,
+      onDocumentLoaded: onDocumentLoaded,
+      onPageChanged: onPageChanged,
+      onError: onError,
+      onReady: onReady,
+    );
   }
 }
