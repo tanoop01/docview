@@ -83,6 +83,8 @@ class _WebDocViewState extends State<_WebDocView> {
     final params = Uri(queryParameters: {
       'url': targetUrl,
       'theme': themeStr,
+      'embedded': 'true',
+      'showEmptyState': 'false',
       'allowDownload': widget.allowDownload.toString(),
       'allowPrint': widget.allowPrint.toString(),
     }).query;

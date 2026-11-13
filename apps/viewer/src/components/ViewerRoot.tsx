@@ -58,6 +58,21 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
   const adapter = useMemo(() => new PdfDocumentAdapter(), []);
   const bridge = useMemo(() => new ViewerBridge(), []);
 
+  const isEmbedded = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    if (config.embedded === true) return true;
+    if (window.parent && window.parent !== window) return true;
+    if (window.DocViewChannel || (window as any).flutter_inappwebview) return true;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('embedded') === 'true';
+  }, [config.embedded]);
+
+  const shouldShowEmptyState = useMemo(() => {
+    if (config.showEmptyState === false) return false;
+    if (isEmbedded) return false;
+    return true;
+  }, [config.showEmptyState, isEmbedded]);
+
   // Theme synchronization with HTML class
   useEffect(() => {
     const root = document.documentElement;
@@ -220,6 +235,8 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
       const themeParam = params.get('theme') as ViewerTheme;
       const downloadParam = params.get('allowDownload');
       const printParam = params.get('allowPrint');
+      const embeddedParam = params.get('embedded');
+      const emptyStateParam = params.get('showEmptyState');
 
       if (themeParam) setTheme(themeParam);
       if (downloadParam !== null) {
@@ -227,6 +244,12 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
       }
       if (printParam !== null) {
         setConfig((prev) => ({ ...prev, allowPrint: printParam !== 'false' }));
+      }
+      if (embeddedParam !== null) {
+        setConfig((prev) => ({ ...prev, embedded: embeddedParam === 'true' }));
+      }
+      if (emptyStateParam !== null) {
+        setConfig((prev) => ({ ...prev, showEmptyState: emptyStateParam === 'true' }));
       }
 
       if (urlParam) {
@@ -486,12 +509,20 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
 
         {/* Empty State when no document is active */}
         {!isLoading && !error && !metadata && (
-          <EmptyState
-            onSelectSource={(newSource) => {
-              setSource(newSource);
-              loadDocument(newSource);
-            }}
-          />
+          shouldShowEmptyState ? (
+            <EmptyState
+              onSelectSource={(newSource) => {
+                setSource(newSource);
+                loadDocument(newSource);
+              }}
+            />
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-6 bg-[#323639] dark:bg-[#1e1e1e] text-gray-400 select-none">
+              <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mb-3 opacity-60" />
+              <span className="text-xs font-medium text-gray-300">Document viewer ready</span>
+              <span className="text-[11px] text-gray-500 mt-1">Open a document using your application controls</span>
+            </div>
+          )
         )}
       </div>
     </div>

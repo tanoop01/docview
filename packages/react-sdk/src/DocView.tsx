@@ -85,6 +85,8 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
 
     const params = new URLSearchParams({
       theme,
+      embedded: 'true',
+      showEmptyState: 'false',
       allowDownload: String(allowDownload),
       allowPrint: String(allowPrint),
     });

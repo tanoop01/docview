@@ -33,6 +33,8 @@ export interface DocViewConfig {
   initialPage?: number;
   initialZoom?: ZoomMode;
   scrollMode?: ViewerScrollMode;
+  showEmptyState?: boolean;
+  embedded?: boolean;
 }
 
 // Inbound Messages: Host -> Viewer
