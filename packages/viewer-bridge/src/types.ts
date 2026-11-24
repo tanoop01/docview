@@ -22,6 +22,15 @@ export type ViewerTheme = 'light' | 'dark' | 'system';
 export type ViewerScrollMode = 'continuous' | 'single-page';
 export type ZoomMode = number | 'fit-width' | 'fit-page';
 
+export type SepiaPreset = 'default' | 'cream' | 'sepia' | 'parchment';
+
+export const SEPIA_COLORS: Record<SepiaPreset, string> = {
+  default: '#FFFFFF',
+  cream: '#FAF3E0',
+  sepia: '#F4ECD8',
+  parchment: '#E6D5B8',
+};
+
 export interface DocViewConfig {
   theme?: ViewerTheme;
   showToolbar?: boolean;
@@ -35,6 +44,8 @@ export interface DocViewConfig {
   scrollMode?: ViewerScrollMode;
   showEmptyState?: boolean;
   embedded?: boolean;
+  sepiaPreset?: SepiaPreset;
+  dimmerOpacity?: number;
 }
 
 // Inbound Messages: Host -> Viewer

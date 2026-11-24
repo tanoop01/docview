@@ -3,17 +3,18 @@
 import React, { useRef, useEffect, useCallback } from 'react';
 import { PdfDocumentAdapter, DocumentMetadata } from '@docview/viewer-core';
 import { PdfPage } from './PdfPage';
-import { ViewerScrollMode, ZoomMode } from '@docview/viewer-bridge';
+import { ViewerScrollMode, SepiaPreset, SEPIA_COLORS } from '@docview/viewer-bridge';
 
 interface DocumentViewportProps {
   adapter: PdfDocumentAdapter;
   metadata: DocumentMetadata;
   currentPage: number;
   zoom: number;
-  zoomMode: ZoomMode;
   scrollMode: ViewerScrollMode;
+  sepiaPreset?: SepiaPreset;
+  dimmerOpacity?: number;
   onPageChange: (page: number) => void;
-  onCalculatedZoomChange?: (zoom: number) => void;
+  onZoomChange: (zoom: number) => void;
 }
 
 export const DocumentViewport: React.FC<DocumentViewportProps> = ({
@@ -21,37 +22,29 @@ export const DocumentViewport: React.FC<DocumentViewportProps> = ({
   metadata,
   currentPage,
   zoom,
-  zoomMode,
   scrollMode,
+  sepiaPreset = 'default',
+  dimmerOpacity = 0,
   onPageChange,
-  onCalculatedZoomChange,
+  onZoomChange,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const isJumpingRef = useRef(false);
 
-  // Recalculate zoom when zoomMode is 'fit-width' or 'fit-page'
-  const updateFitZoom = useCallback(() => {
-    if (!containerRef.current || !metadata.dimensions[0]) return;
-    const containerWidth = containerRef.current.clientWidth - 48; // padding
-    const containerHeight = containerRef.current.clientHeight - 48;
-    const firstPage = metadata.dimensions[0];
-
-    if (zoomMode === 'fit-width') {
-      const calculated = Math.min(Math.max(containerWidth / firstPage.width, 0.25), 3.0);
-      onCalculatedZoomChange?.(calculated);
-    } else if (zoomMode === 'fit-page') {
-      const scaleW = containerWidth / firstPage.width;
-      const scaleH = containerHeight / firstPage.height;
-      const calculated = Math.min(Math.max(Math.min(scaleW, scaleH), 0.25), 3.0);
-      onCalculatedZoomChange?.(calculated);
-    }
-  }, [metadata, zoomMode, onCalculatedZoomChange]);
-
-  useEffect(() => {
-    updateFitZoom();
-    window.addEventListener('resize', updateFitZoom);
-    return () => window.removeEventListener('resize', updateFitZoom);
-  }, [updateFitZoom]);
+  // Multi-touch pinch-to-zoom & double-tap state
+  const touchStateRef = useRef<{
+    initialDistance: number;
+    initialZoom: number;
+    lastTapTime: number;
+    lastTapX: number;
+    lastTapY: number;
+  }>({
+    initialDistance: 0,
+    initialZoom: 1.0,
+    lastTapTime: 0,
+    lastTapX: 0,
+    lastTapY: 0,
+  });
 
   // Jump to specific page element when currentPage changes programmatically
   useEffect(() => {
@@ -62,11 +55,11 @@ export const DocumentViewport: React.FC<DocumentViewportProps> = ({
       targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       setTimeout(() => {
         isJumpingRef.current = false;
-      }, 500);
+      }, 400);
     }
   }, [currentPage]);
 
-  // Handle page visibility report
+  // Handle page visibility report from intersection observer
   const handlePageVisible = useCallback(
     (pageNumber: number) => {
       if (isJumpingRef.current) return;
@@ -77,37 +70,140 @@ export const DocumentViewport: React.FC<DocumentViewportProps> = ({
     [currentPage, onPageChange]
   );
 
+  // Touch Handlers for Pinch-to-Zoom & Double-Tap Smart Zoom
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      // 2 fingers: Start pinch-to-zoom
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      touchStateRef.current.initialDistance = dist;
+      touchStateRef.current.initialZoom = zoom;
+    } else if (e.touches.length === 1) {
+      // 1 finger: Check for double tap
+      const touch = e.touches[0];
+      const now = Date.now();
+      const prev = touchStateRef.current;
+      const timeDiff = now - prev.lastTapTime;
+      const distDiff = Math.hypot(touch.clientX - prev.lastTapX, touch.clientY - prev.lastTapY);
+
+      if (timeDiff < 300 && distDiff < 30) {
+        // Double tap smart zoom toggle
+        e.preventDefault();
+        if (zoom <= 1.15) {
+          onZoomChange(1.75); // Zoom in
+        } else {
+          onZoomChange(1.0); // Reset to 100%
+        }
+        touchStateRef.current.lastTapTime = 0;
+      } else {
+        touchStateRef.current.lastTapTime = now;
+        touchStateRef.current.lastTapX = touch.clientX;
+        touchStateRef.current.lastTapY = touch.clientY;
+      }
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && touchStateRef.current.initialDistance > 0) {
+      // Pinching in progress
+      const t1 = e.touches[0];
+      const t2 = e.touches[1];
+      const currentDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const ratio = currentDist / touchStateRef.current.initialDistance;
+      const nextZoom = Math.min(Math.max(touchStateRef.current.initialZoom * ratio, 0.4), 3.0);
+      onZoomChange(Math.round(nextZoom * 100) / 100);
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) {
+      touchStateRef.current.initialDistance = 0;
+    }
+  };
+
+  // Support Ctrl + Wheel (or trackpad pinch gesture) to zoom
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        const nextZoom = Math.min(Math.max(Math.round((zoom + delta) * 100) / 100, 0.4), 3.0);
+        onZoomChange(nextZoom);
+      }
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [zoom, onZoomChange]);
+
+  const sepiaColor = SEPIA_COLORS[sepiaPreset] || '#FFFFFF';
+  const showSepiaOverlay = sepiaPreset !== 'default';
+  const showDimmerOverlay = dimmerOpacity > 0;
+
   return (
-    <div
-      ref={containerRef}
-      className="flex-1 h-full overflow-auto bg-[#525659] dark:bg-[#121314] flex flex-col items-center py-6 px-4 select-none"
-    >
-      {scrollMode === 'continuous' ? (
-        // Continuous scroll: all pages listed vertically
-        metadata.dimensions.map((dim) => (
-          <PdfPage
-            key={dim.pageNumber}
-            pageNumber={dim.pageNumber}
-            scale={zoom}
-            dimension={dim}
-            adapter={adapter}
-            onVisible={handlePageVisible}
-          />
-        ))
-      ) : (
-        // Single-page mode: only current page
-        metadata.dimensions[currentPage - 1] && (
-          <PdfPage
-            key={currentPage}
-            pageNumber={currentPage}
-            scale={zoom}
-            dimension={metadata.dimensions[currentPage - 1]}
-            adapter={adapter}
-            onVisible={handlePageVisible}
-          />
-        )
+    <div className="relative flex-1 h-full w-full overflow-hidden">
+      {/* Scrollable Document Container */}
+      <div
+        ref={containerRef}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        className="w-full h-full overflow-auto bg-[#525659] dark:bg-[#121314] flex flex-col items-center py-6 px-4 select-none touch-pan-x touch-pan-y"
+      >
+        {scrollMode === 'continuous' ? (
+          // Continuous scroll: all pages listed vertically
+          metadata.dimensions.map((dim) => (
+            <PdfPage
+              key={dim.pageNumber}
+              pageNumber={dim.pageNumber}
+              scale={zoom}
+              dimension={dim}
+              adapter={adapter}
+              onVisible={handlePageVisible}
+            />
+          ))
+        ) : (
+          // Single-page mode
+          metadata.dimensions[currentPage - 1] && (
+            <PdfPage
+              key={currentPage}
+              pageNumber={currentPage}
+              scale={zoom}
+              dimension={metadata.dimensions[currentPage - 1]}
+              adapter={adapter}
+              onVisible={handlePageVisible}
+            />
+          )
+        )}
+      </div>
+
+      {/* Layer 1: Warm Sepia Filter via Multiply Blend Mode */}
+      {showSepiaOverlay && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 select-none transition-colors duration-200"
+          style={{
+            backgroundColor: sepiaColor,
+            mixBlendMode: 'multiply',
+          }}
+        />
+      )}
+
+      {/* Layer 2: Sub-Zero Brightness Dimmer (Solid Black Opacity Slider) */}
+      {showDimmerOverlay && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-20 select-none transition-opacity duration-150"
+          style={{
+            backgroundColor: '#000000',
+            opacity: Math.min(Math.max(dimmerOpacity, 0), 0.65),
+          }}
+        />
       )}
     </div>
   );
 };
-

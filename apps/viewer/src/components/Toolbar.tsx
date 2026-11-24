@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -8,39 +8,34 @@ import {
   ZoomOut,
   Maximize2,
   Minimize2,
-  Search,
   Download,
-  Printer,
+  Share2,
+  ExternalLink,
+  Sliders,
   Sidebar,
-  Sun,
-  Moon,
-  Laptop,
-  Maximize,
-  Minimize,
+  MoreVertical,
+  Check,
 } from 'lucide-react';
-import { DocViewConfig, ViewerTheme, ZoomMode } from '@docview/viewer-bridge';
+import { DocViewConfig, ZoomMode } from '@docview/viewer-bridge';
 
 interface ToolbarProps {
   title?: string;
   currentPage: number;
   totalPages: number;
   zoom: number;
-  zoomMode: ZoomMode;
-  theme: ViewerTheme;
+  zoomMode?: ZoomMode;
   isFullscreen: boolean;
   sidebarOpen: boolean;
-  searchOpen: boolean;
   config: DocViewConfig;
   onPageChange: (page: number) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
-  onSetZoomMode: (mode: ZoomMode) => void;
-  onToggleTheme: () => void;
   onToggleSidebar: () => void;
-  onToggleSearch: () => void;
   onToggleFullscreen: () => void;
+  onToggleComfort: () => void;
+  onShare: () => void;
+  onOpenWith: () => void;
   onDownload?: () => void;
-  onPrint?: () => void;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -48,53 +43,55 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   currentPage,
   totalPages,
   zoom,
-  theme,
   isFullscreen,
   sidebarOpen,
-  searchOpen,
   config,
   onPageChange,
   onZoomIn,
   onZoomOut,
-  onSetZoomMode,
-  onToggleTheme,
   onToggleSidebar,
-  onToggleSearch,
   onToggleFullscreen,
+  onToggleComfort,
+  onShare,
+  onOpenWith,
   onDownload,
-  onPrint,
 }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
   if (config.showToolbar === false) return null;
 
   const zoomPercent = Math.round(zoom * 100);
 
+  // Close menu on click outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    if (menuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [menuOpen]);
+
   return (
-    <header className="flex items-center justify-between h-12 px-3 bg-[#2a2d2e] dark:bg-[#1f2428] text-white border-b border-[#3e4446] select-none z-20 shrink-0 text-sm">
-      {/* Left: Sidebar toggle & Title */}
-      <div className="flex items-center space-x-2 overflow-hidden max-w-[30%]">
-        {config.showSidebar !== false && (
-          <button
-            onClick={onToggleSidebar}
-            title="Toggle Sidebar"
-            className={`p-1.5 rounded hover:bg-[#3e4446] transition-colors ${
-              sidebarOpen ? 'bg-[#3e4446] text-blue-400' : 'text-gray-300'
-            }`}
-          >
-            <Sidebar size={18} />
-          </button>
-        )}
+    <header className="flex items-center justify-between h-12 px-3 bg-[#2a2d2e] dark:bg-[#1f2428] text-white border-b border-[#3e4446] select-none z-30 shrink-0 text-sm relative">
+      {/* Left: Document Title */}
+      <div className="flex items-center space-x-2 overflow-hidden max-w-[32%]">
         <span
-          className="truncate font-medium text-xs md:text-sm text-gray-200"
+          className="truncate font-semibold text-xs md:text-sm text-gray-200"
           title={title || 'Document'}
         >
           {title || 'Document'}
         </span>
       </div>
 
-      {/* Center: Pagination & Zoom */}
-      <div className="flex items-center space-x-1 sm:space-x-3">
+      {/* Center: Pagination & Zoom Controls */}
+      <div className="flex items-center space-x-1 sm:space-x-2">
         {/* Pagination */}
-        <div className="flex items-center space-x-1 bg-[#1e2022] rounded px-1.5 py-0.5">
+        <div className="flex items-center space-x-1 bg-[#1e2022] rounded px-1.5 py-0.5 border border-gray-700/50">
           <button
             disabled={currentPage <= 1}
             onClick={() => onPageChange(currentPage - 1)}
@@ -115,10 +112,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   onPageChange(val);
                 }
               }}
-              className="w-10 text-center bg-transparent border-b border-gray-500 focus:border-blue-400 focus:outline-none text-white text-xs py-0.5"
+              className="w-10 text-center bg-transparent border-b border-gray-500 focus:border-blue-400 focus:outline-none text-white text-xs py-0.5 font-medium"
             />
             <span className="text-gray-400 mx-1">/</span>
-            <span className="text-gray-400">{totalPages || 1}</span>
+            <span className="text-gray-400 font-medium">{totalPages || 1}</span>
           </div>
           <button
             disabled={currentPage >= totalPages}
@@ -130,103 +127,126 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </button>
         </div>
 
-        {/* Zoom controls */}
-        <div className="hidden sm:flex items-center space-x-1 bg-[#1e2022] rounded px-1.5 py-0.5">
+        {/* Zoom Controls (Zoom In / 100% / Zoom Out) */}
+        <div className="flex items-center space-x-1 bg-[#1e2022] rounded px-1.5 py-0.5 border border-gray-700/50">
           <button
             onClick={onZoomOut}
             title="Zoom Out"
-            className="p-1 rounded hover:bg-[#3e4446]"
+            className="p-1 rounded hover:bg-[#3e4446] text-gray-300 hover:text-white"
           >
             <ZoomOut size={16} />
           </button>
-          <span className="text-xs text-gray-300 w-12 text-center">
+          <span className="text-xs font-semibold text-gray-200 w-11 text-center">
             {zoomPercent}%
           </span>
           <button
             onClick={onZoomIn}
             title="Zoom In"
-            className="p-1 rounded hover:bg-[#3e4446]"
+            className="p-1 rounded hover:bg-[#3e4446] text-gray-300 hover:text-white"
           >
             <ZoomIn size={16} />
           </button>
         </div>
-
-        {/* Fit Width / Fit Page */}
-        <div className="hidden md:flex items-center space-x-1">
-          <button
-            onClick={() => onSetZoomMode('fit-width')}
-            title="Fit Width"
-            className="px-2 py-1 text-xs rounded hover:bg-[#3e4446] text-gray-300 hover:text-white"
-          >
-            Fit Width
-          </button>
-          <button
-            onClick={() => onSetZoomMode('fit-page')}
-            title="Fit Page"
-            className="px-2 py-1 text-xs rounded hover:bg-[#3e4446] text-gray-300 hover:text-white"
-          >
-            Fit Page
-          </button>
-        </div>
       </div>
 
-      {/* Right: Search, Theme, Download, Print, Fullscreen */}
-      <div className="flex items-center space-x-1">
-        <button
-          onClick={onToggleSearch}
-          title="Search Document (Ctrl+F)"
-          className={`p-1.5 rounded hover:bg-[#3e4446] transition-colors ${
-            searchOpen ? 'bg-[#3e4446] text-blue-400' : 'text-gray-300'
-          }`}
-        >
-          <Search size={17} />
-        </button>
-
-        <button
-          onClick={onToggleTheme}
-          title={`Theme: ${theme}`}
-          className="p-1.5 rounded hover:bg-[#3e4446] text-gray-300"
-        >
-          {theme === 'dark' ? (
-            <Moon size={17} />
-          ) : theme === 'light' ? (
-            <Sun size={17} />
-          ) : (
-            <Laptop size={17} />
-          )}
-        </button>
-
-        {config.allowPrint !== false && onPrint && (
-          <button
-            onClick={onPrint}
-            title="Print Document"
-            className="hidden sm:block p-1.5 rounded hover:bg-[#3e4446] text-gray-300"
-          >
-            <Printer size={17} />
-          </button>
-        )}
-
-        {config.allowDownload !== false && onDownload && (
-          <button
-            onClick={onDownload}
-            title="Download Document"
-            className="hidden sm:block p-1.5 rounded hover:bg-[#3e4446] text-gray-300"
-          >
-            <Download size={17} />
-          </button>
-        )}
-
+      {/* Right: Fullscreen Toggle & Dropdown Menu */}
+      <div className="flex items-center space-x-1 relative" ref={menuRef}>
+        {/* Fullscreen Toggle */}
         {config.allowFullscreen !== false && (
           <button
             onClick={onToggleFullscreen}
             title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            className="p-1.5 rounded hover:bg-[#3e4446] text-gray-300"
+            className="p-1.5 rounded hover:bg-[#3e4446] text-gray-300 hover:text-white transition-colors"
           >
             {isFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
           </button>
+        )}
+
+        {/* Dropdown Menu Toggle (Holds all other options) */}
+        <button
+          onClick={() => setMenuOpen((prev) => !prev)}
+          title="More Options"
+          className={`p-1.5 rounded hover:bg-[#3e4446] transition-colors ${
+            menuOpen ? 'bg-[#3e4446] text-blue-400' : 'text-gray-300 hover:text-white'
+          }`}
+        >
+          <MoreVertical size={18} />
+        </button>
+
+        {/* Dropdown Menu Content */}
+        {menuOpen && (
+          <div className="absolute top-11 right-0 w-52 bg-[#252526] border border-[#454545] rounded-xl shadow-2xl py-1.5 z-50 text-xs text-gray-200 animate-in fade-in duration-100">
+            {/* Reading Comfort (Sepia + Screen Dimmer) */}
+            <button
+              onClick={() => {
+                setMenuOpen(false);
+                onToggleComfort();
+              }}
+              className="w-full flex items-center space-x-2.5 px-3 py-2 hover:bg-[#33373b] text-left transition-colors"
+            >
+              <Sliders size={15} className="text-amber-400" />
+              <span>Reading Comfort (Sepia)</span>
+            </button>
+
+            {/* Share */}
+            <button
+              onClick={() => {
+                setMenuOpen(false);
+                onShare();
+              }}
+              className="w-full flex items-center space-x-2.5 px-3 py-2 hover:bg-[#33373b] text-left transition-colors"
+            >
+              <Share2 size={15} className="text-blue-400" />
+              <span>Share Document</span>
+            </button>
+
+            {/* Open With External Apps */}
+            <button
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenWith();
+              }}
+              className="w-full flex items-center space-x-2.5 px-3 py-2 hover:bg-[#33373b] text-left transition-colors"
+            >
+              <ExternalLink size={15} className="text-emerald-400" />
+              <span>Open With External App</span>
+            </button>
+
+            {/* Download */}
+            {config.allowDownload !== false && onDownload && (
+              <button
+                onClick={() => {
+                  setMenuOpen(false);
+                  onDownload();
+                }}
+                className="w-full flex items-center space-x-2.5 px-3 py-2 hover:bg-[#33373b] text-left transition-colors"
+              >
+                <Download size={15} className="text-purple-400" />
+                <span>Download File</span>
+              </button>
+            )}
+
+            {/* Page Thumbnails Sidebar */}
+            {config.showSidebar !== false && (
+              <div className="pt-1 mt-1 border-t border-[#3e4446]">
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onToggleSidebar();
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 hover:bg-[#33373b] text-left transition-colors"
+                >
+                  <div className="flex items-center space-x-2.5">
+                    <Sidebar size={15} className="text-gray-400" />
+                    <span>Page Thumbnails</span>
+                  </div>
+                  {sidebarOpen && <Check size={14} className="text-blue-400" />}
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </header>
   );
 };
-

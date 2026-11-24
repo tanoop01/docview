@@ -33,7 +33,6 @@ class _DocViewDemoScreenState extends State<DocViewDemoScreen> {
   final DocViewController _controller = DocViewController();
   int _currentPage = 1;
   int _totalPages = 1;
-  String _status = 'Initializing';
 
   final String _sample1 =
       'https://raw.githubusercontent.com/mozilla/pdf.js/master/web/compressed.tracemonkey-pldi-09.pdf';
@@ -109,63 +108,24 @@ class _DocViewDemoScreenState extends State<DocViewDemoScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // Subheader info bar
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            color: const Color(0xFF252526),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Status: $_status', style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back_ios, size: 14),
-                      onPressed: _currentPage > 1 ? () => _controller.goToPage(_currentPage - 1) : null,
-                    ),
-                    Text('$_currentPage / $_totalPages', style: const TextStyle(fontSize: 12)),
-                    IconButton(
-                      icon: const Icon(Icons.arrow_forward_ios, size: 14),
-                      onPressed: _currentPage < _totalPages ? () => _controller.goToPage(_currentPage + 1) : null,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // Universal DocView Widget (Abstract Document Viewer)
-          Expanded(
-            child: DocView(
-              key: ValueKey(_activeUrl),
-              controller: _controller,
-              source: _activeUrl,
-              theme: _theme,
-              allowDownload: true,
-              allowPrint: true,
-              onReady: () {
-                setState(() => _status = 'Viewer Ready');
-              },
-              onDocumentLoaded: (info) {
-                setState(() {
-                  _totalPages = info.totalPages;
-                  _status = 'Loaded: ${info.filename ?? _activeTitle}';
-                });
-              },
-              onPageChanged: (info) {
-                setState(() {
-                  _currentPage = info.currentPage;
-                  _totalPages = info.totalPages;
-                });
-              },
-              onError: (error) {
-                setState(() => _status = 'Error: ${error.message}');
-              },
-            ),
-          ),
-        ],
+      body: DocView(
+        key: ValueKey(_activeUrl),
+        controller: _controller,
+        source: _activeUrl,
+        theme: _theme,
+        allowDownload: true,
+        allowPrint: true,
+        onDocumentLoaded: (info) {
+          setState(() {
+            _totalPages = info.totalPages;
+          });
+        },
+        onPageChanged: (info) {
+          setState(() {
+            _currentPage = info.currentPage;
+            _totalPages = info.totalPages;
+          });
+        },
       ),
     );
   }

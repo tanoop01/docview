@@ -83,23 +83,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Tab contents */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {/* Thumbnails tab */}
+        {/* Thumbnails tab (1 page per row, stacked vertically) */}
         {activeTab === 'thumbnails' && (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col items-center gap-4 py-1">
             {Array.from({ length: metadata?.totalPages || 0 }, (_, i) => i + 1).map((pageNum) => (
               <div
                 key={pageNum}
                 onClick={() => onPageSelect(pageNum)}
-                className={`cursor-pointer rounded border p-1 text-center transition-all ${
+                className={`w-4/5 max-w-[200px] cursor-pointer rounded-lg border-2 p-2 text-center transition-all shadow-md ${
                   currentPage === pageNum
-                    ? 'border-blue-500 bg-[#333333]'
+                    ? 'border-blue-500 bg-[#2d3748]'
                     : 'border-transparent hover:border-gray-500 bg-[#1e1e1e]'
                 }`}
               >
-                <div className="w-full aspect-[1/1.4] bg-white text-gray-900 rounded flex items-center justify-center text-xs font-semibold shadow-inner">
-                  P. {pageNum}
+                <div className="w-full aspect-[1/1.414] bg-white text-gray-900 rounded flex items-center justify-center text-sm font-semibold shadow-inner border border-gray-200">
+                  Page {pageNum}
                 </div>
-                <span className="text-[11px] text-gray-400 mt-1 block">Page {pageNum}</span>
+                <span className={`text-xs mt-1.5 block font-medium ${currentPage === pageNum ? 'text-blue-400' : 'text-gray-400'}`}>
+                  Page {pageNum}
+                </span>
               </div>
             ))}
           </div>

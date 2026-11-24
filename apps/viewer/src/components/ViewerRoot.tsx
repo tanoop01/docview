@@ -6,20 +6,21 @@ import {
   DocViewConfig,
   ViewerTheme,
   ViewerScrollMode,
-  ZoomMode,
   ViewerBridge,
+  SepiaPreset,
 } from '@docview/viewer-bridge';
 import {
   PdfDocumentAdapter,
   DocumentMetadata,
-  SearchMatch,
   detectDocumentFormat,
 } from '@docview/viewer-core';
 import { Toolbar } from './Toolbar';
 import { Sidebar } from './Sidebar';
 import { DocumentViewport } from './DocumentViewport';
-import { SearchOverlay } from './SearchOverlay';
+import { ReadingComfortPopover } from './ReadingComfortPopover';
 import { EmptyState } from './EmptyState';
+
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.85, 1.0, 1.15, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
 interface ViewerRootProps {
   initialSource?: DocumentSource | null;
@@ -32,22 +33,19 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
 }) => {
   const [source, setSource] = useState<DocumentSource | null>(initialSource);
   const [config, setConfig] = useState<DocViewConfig>(initialConfig);
-  const [theme, setTheme] = useState<ViewerTheme>(initialConfig.theme || 'dark');
   const [currentPage, setCurrentPage] = useState<number>(initialConfig.initialPage || 1);
   const [zoom, setZoom] = useState<number>(
     typeof initialConfig.initialZoom === 'number' ? initialConfig.initialZoom : 1.0
   );
-  const [zoomMode, setZoomMode] = useState<ZoomMode>(initialConfig.initialZoom || 'fit-width');
   const [scrollMode, setScrollMode] = useState<ViewerScrollMode>(
     initialConfig.scrollMode || 'continuous'
   );
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(initialConfig.showSidebar !== false);
-  const [sidebarTab, setSidebarTab] = useState<'thumbnails' | 'outline' | 'search'>('thumbnails');
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([]);
-  const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [comfortOpen, setComfortOpen] = useState(false);
+  const [sepiaPreset, setSepiaPreset] = useState<SepiaPreset>(initialConfig.sepiaPreset || 'default');
+  const [dimmerOpacity, setDimmerOpacity] = useState<number>(initialConfig.dimmerOpacity || 0);
+  const [shareToast, setShareToast] = useState<string | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState(0);
@@ -73,37 +71,13 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
     return true;
   }, [config.showEmptyState, isEmbedded]);
 
-  // Theme synchronization with HTML class
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    } else if (theme === 'light') {
-      root.classList.add('light');
-      root.classList.remove('dark');
-    } else {
-      // System
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (prefersDark) {
-        root.classList.add('dark');
-        root.classList.remove('light');
-      } else {
-        root.classList.add('light');
-        root.classList.remove('dark');
-      }
-    }
-  }, [theme]);
-
   // Document loading routine
   const loadDocument = useCallback(
     async (docSource: DocumentSource) => {
       setIsLoading(true);
       setLoadingProgress(10);
       setError(null);
-      setSearchMatches([]);
-      setSearchQuery('');
-      setSearchOpen(false);
+      setComfortOpen(false);
 
       bridge.postMessage({
         type: 'DOCUMENT_LOAD_START',
@@ -122,7 +96,6 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
         );
 
         if (detectedFormat !== 'pdf' && detectedFormat !== 'office') {
-          // If plain image or text format
           console.log(`[DocView] Loaded non-PDF format: ${detectedFormat}`);
         }
 
@@ -160,7 +133,6 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
 
   // Wire Inbound Bridge Commands (from Flutter or parent iframe)
   useEffect(() => {
-    // Notify host that the viewer is ready to accept commands
     bridge.postMessage({
       type: 'VIEWER_READY',
       payload: { version: '1.0.0' },
@@ -181,43 +153,20 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
     });
 
     const unsubZoom = bridge.on('SET_ZOOM', (payload) => {
-      if (payload?.zoom) {
-        if (typeof payload.zoom === 'number') {
-          setZoom(payload.zoom);
-          setZoomMode(payload.zoom);
-        } else {
-          setZoomMode(payload.zoom);
-        }
+      if (typeof payload?.zoom === 'number') {
+        setZoom(payload.zoom);
       }
-    });
-
-    const unsubTheme = bridge.on('SET_THEME', (payload) => {
-      if (payload?.theme) setTheme(payload.theme);
     });
 
     const unsubScroll = bridge.on('SET_SCROLL_MODE', (payload) => {
       if (payload?.scrollMode) setScrollMode(payload.scrollMode);
     });
 
-    const unsubSearch = bridge.on('SEARCH_TEXT', (payload) => {
-      if (payload?.query) {
-        setSearchOpen(true);
-        setSearchQuery(payload.query);
-        adapter.searchText(payload.query).then((matches) => {
-          setSearchMatches(matches);
-          setCurrentMatchIndex(0);
-          if (matches.length > 0) setCurrentPage(matches[0].pageNumber);
-        });
-      }
-    });
-
     return () => {
       unsubOpen();
       unsubGoTo();
       unsubZoom();
-      unsubTheme();
       unsubScroll();
-      unsubSearch();
     };
   }, [bridge, adapter, loadDocument]);
 
@@ -232,24 +181,27 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
       const params = new URLSearchParams(window.location.search);
       const urlParam = params.get('url');
       const sessionParam = params.get('sessionId');
-      const themeParam = params.get('theme') as ViewerTheme;
       const downloadParam = params.get('allowDownload');
-      const printParam = params.get('allowPrint');
       const embeddedParam = params.get('embedded');
       const emptyStateParam = params.get('showEmptyState');
+      const sepiaParam = params.get('sepia') as SepiaPreset;
+      const dimmerParam = params.get('dimmer');
 
-      if (themeParam) setTheme(themeParam);
       if (downloadParam !== null) {
         setConfig((prev) => ({ ...prev, allowDownload: downloadParam !== 'false' }));
-      }
-      if (printParam !== null) {
-        setConfig((prev) => ({ ...prev, allowPrint: printParam !== 'false' }));
       }
       if (embeddedParam !== null) {
         setConfig((prev) => ({ ...prev, embedded: embeddedParam === 'true' }));
       }
       if (emptyStateParam !== null) {
         setConfig((prev) => ({ ...prev, showEmptyState: emptyStateParam === 'true' }));
+      }
+      if (sepiaParam && ['default', 'cream', 'sepia', 'parchment'].includes(sepiaParam)) {
+        setSepiaPreset(sepiaParam);
+      }
+      if (dimmerParam !== null) {
+        const val = parseFloat(dimmerParam);
+        if (!isNaN(val)) setDimmerOpacity(Math.min(Math.max(val, 0), 0.65));
       }
 
       if (urlParam) {
@@ -261,7 +213,6 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
         setSource(docSrc);
         loadDocument(docSrc);
       } else if (sessionParam) {
-        // Mode A: Session-based resolution
         const docSrc: DocumentSource = {
           type: 'session',
           sessionId: sessionParam,
@@ -287,64 +238,26 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
     [metadata, bridge]
   );
 
-  // Handle zoom changes
+  // Clean Zoom Increment/Decrement Step Logic
   const handleZoomIn = () => {
-    const next = Math.min(Math.round((zoom + 0.15) * 100) / 100, 3.0);
+    const current = Math.round(zoom * 100) / 100;
+    const nextStep = ZOOM_STEPS.find((s) => s > current + 0.02);
+    const next = nextStep ? nextStep : Math.min(current + 0.2, 3.0);
     setZoom(next);
-    setZoomMode(next);
     bridge.postMessage({ type: 'ZOOM_CHANGED', payload: { zoom: next } });
   };
 
   const handleZoomOut = () => {
-    const next = Math.max(Math.round((zoom - 0.15) * 100) / 100, 0.3);
+    const current = Math.round(zoom * 100) / 100;
+    const prevStep = [...ZOOM_STEPS].reverse().find((s) => s < current - 0.02);
+    const next = prevStep ? prevStep : Math.max(current - 0.2, 0.4);
     setZoom(next);
-    setZoomMode(next);
     bridge.postMessage({ type: 'ZOOM_CHANGED', payload: { zoom: next } });
   };
 
-  const handleSetZoomMode = (mode: ZoomMode) => {
-    setZoomMode(mode);
-    if (typeof mode === 'number') {
-      setZoom(mode);
-      bridge.postMessage({ type: 'ZOOM_CHANGED', payload: { zoom: mode } });
-    }
-  };
-
-  // Search logic
-  const handleSearchQueryChange = async (query: string) => {
-    setSearchQuery(query);
-    if (!query.trim()) {
-      setSearchMatches([]);
-      setCurrentMatchIndex(0);
-      return;
-    }
-    const matches = await adapter.searchText(query);
-    setSearchMatches(matches);
-    setCurrentMatchIndex(0);
-    if (matches.length > 0) {
-      setCurrentPage(matches[0].pageNumber);
-      if (sidebarOpen && sidebarTab !== 'search') {
-        setSidebarTab('search');
-      }
-    }
-    bridge.postMessage({
-      type: 'SEARCH_RESULT',
-      payload: { query, currentMatch: matches.length > 0 ? 1 : 0, totalMatches: matches.length },
-    });
-  };
-
-  const handleNextMatch = () => {
-    if (searchMatches.length === 0) return;
-    const nextIdx = (currentMatchIndex + 1) % searchMatches.length;
-    setCurrentMatchIndex(nextIdx);
-    setCurrentPage(searchMatches[nextIdx].pageNumber);
-  };
-
-  const handlePrevMatch = () => {
-    if (searchMatches.length === 0) return;
-    const prevIdx = (currentMatchIndex - 1 + searchMatches.length) % searchMatches.length;
-    setCurrentMatchIndex(prevIdx);
-    setCurrentPage(searchMatches[prevIdx].pageNumber);
+  const handleZoomChange = (nextZoom: number) => {
+    setZoom(nextZoom);
+    bridge.postMessage({ type: 'ZOOM_CHANGED', payload: { zoom: nextZoom } });
   };
 
   // Fullscreen toggle
@@ -363,30 +276,44 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
     }
   };
 
-  // Keyboard navigation shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-        e.preventDefault();
-        setSearchOpen((prev) => !prev);
-      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-        if (!searchOpen && metadata) handlePageChange(currentPage + 1);
-      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        if (!searchOpen && metadata) handlePageChange(currentPage - 1);
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) {
-        e.preventDefault();
-        handleZoomIn();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === '-') {
-        e.preventDefault();
-        handleZoomOut();
-      } else if (e.key === 'Escape') {
-        setSearchOpen(false);
-      }
-    };
+  // Share functionality with Web Share API and Clipboard Fallback
+  const handleShare = async () => {
+    const shareUrl = source?.url || (typeof window !== 'undefined' ? window.location.href : '');
+    const title = metadata?.title || metadata?.filename || source?.filename || 'Document';
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  });
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title,
+          text: `Read ${title} on DocView`,
+          url: shareUrl,
+        });
+        return;
+      } catch (err: any) {
+        if (err.name === 'AbortError') return;
+      }
+    }
+
+    // Fallback: Copy URL to clipboard
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        setShareToast('Document link copied to clipboard!');
+        setTimeout(() => setShareToast(null), 3000);
+      });
+    }
+  };
+
+  // Open With External App / Browser Tab
+  const handleOpenWith = () => {
+    if (source?.url) {
+      window.open(source.url, '_blank', 'noopener,noreferrer');
+    } else if (source?.type === 'local_bytes' && source.data) {
+      const blob = new Blob([source.data as any], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+  };
 
   // Download action
   const handleDownload = () => {
@@ -396,54 +323,78 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
       link.download = source.filename || 'document.pdf';
       link.target = '_blank';
       link.click();
+    } else if (source?.type === 'local_bytes' && source.data) {
+      const blob = new Blob([source.data as any], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = source.filename || 'document.pdf';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
     }
   };
 
-  // Print action
-  const handlePrint = () => {
-    window.print();
-  };
+  // Keyboard navigation shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        if (metadata) handlePageChange(currentPage + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        if (metadata) handlePageChange(currentPage - 1);
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) {
+        e.preventDefault();
+        handleZoomIn();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+        e.preventDefault();
+        handleZoomOut();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
 
   return (
     <div
       ref={rootContainerRef}
-      className="flex flex-col w-full h-full min-h-screen bg-[#323639] dark:bg-[#1e1e1e] overflow-hidden select-none"
+      className="flex flex-col w-full h-full min-h-screen bg-[#323639] dark:bg-[#1e1e1e] overflow-hidden select-none relative"
     >
-      {/* Top Navigation Toolbar */}
+      {/* Top Clean Toolbar */}
       <Toolbar
         title={metadata?.title || metadata?.filename || source?.filename}
         currentPage={currentPage}
         totalPages={metadata?.totalPages || 0}
         zoom={zoom}
-        zoomMode={zoomMode}
-        theme={theme}
         isFullscreen={isFullscreen}
         sidebarOpen={sidebarOpen}
-        searchOpen={searchOpen}
         config={config}
         onPageChange={handlePageChange}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
-        onSetZoomMode={handleSetZoomMode}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onToggleSidebar={() => setSidebarOpen((s) => !s)}
-        onToggleSearch={() => setSearchOpen((s) => !s)}
         onToggleFullscreen={handleToggleFullscreen}
+        onToggleComfort={() => setComfortOpen((prev) => !prev)}
+        onShare={handleShare}
+        onOpenWith={handleOpenWith}
         onDownload={config.allowDownload !== false ? handleDownload : undefined}
-        onPrint={config.allowPrint !== false ? handlePrint : undefined}
       />
 
-      {/* Floating In-Document Search */}
-      <SearchOverlay
-        isOpen={searchOpen}
-        query={searchQuery}
-        matches={searchMatches}
-        currentIndex={currentMatchIndex}
-        onQueryChange={handleSearchQueryChange}
-        onNextMatch={handleNextMatch}
-        onPrevMatch={handlePrevMatch}
-        onClose={() => setSearchOpen(false)}
+      {/* Reading Comfort Popover (Sepia & Screen Dimmer) */}
+      <ReadingComfortPopover
+        isOpen={comfortOpen}
+        sepiaPreset={sepiaPreset}
+        dimmerOpacity={dimmerOpacity}
+        onSelectPreset={setSepiaPreset}
+        onChangeDimmer={setDimmerOpacity}
+        onClose={() => setComfortOpen(false)}
       />
+
+      {/* Share Toast Notification */}
+      {shareToast && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white text-xs px-4 py-2 rounded-full shadow-lg font-medium animate-in fade-in slide-in-from-top-2 duration-150">
+          {shareToast}
+        </div>
+      )}
 
       {/* Main Content Area */}
       <div className="flex-1 flex overflow-hidden relative">
@@ -453,10 +404,10 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
             isOpen={sidebarOpen}
             metadata={metadata}
             currentPage={currentPage}
-            searchMatches={searchMatches}
-            currentMatchIndex={currentMatchIndex}
-            activeTab={sidebarTab}
-            onTabChange={setSidebarTab}
+            searchMatches={[]}
+            currentMatchIndex={0}
+            activeTab="thumbnails"
+            onTabChange={() => {}}
             onPageSelect={handlePageChange}
             onClose={() => setSidebarOpen(false)}
           />
@@ -493,21 +444,22 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
           </div>
         )}
 
-        {/* Active Document Render Viewport */}
+        {/* Active Document Render Viewport with Warm Sepia & Dimmer overlays */}
         {!isLoading && !error && metadata && (
           <DocumentViewport
             adapter={adapter}
             metadata={metadata}
             currentPage={currentPage}
             zoom={zoom}
-            zoomMode={zoomMode}
             scrollMode={scrollMode}
+            sepiaPreset={sepiaPreset}
+            dimmerOpacity={dimmerOpacity}
             onPageChange={handlePageChange}
-            onCalculatedZoomChange={setZoom}
+            onZoomChange={handleZoomChange}
           />
         )}
 
-        {/* Empty State when no document is active */}
+        {/* Standby / Empty State */}
         {!isLoading && !error && !metadata && (
           shouldShowEmptyState ? (
             <EmptyState
@@ -528,4 +480,3 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
     </div>
   );
 };
-
