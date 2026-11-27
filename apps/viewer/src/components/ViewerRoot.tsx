@@ -43,6 +43,7 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [comfortOpen, setComfortOpen] = useState(false);
+  const [navbarVisible, setNavbarVisible] = useState(true);
   const [sepiaPreset, setSepiaPreset] = useState<SepiaPreset>(initialConfig.sepiaPreset || 'default');
   const [dimmerOpacity, setDimmerOpacity] = useState<number>(initialConfig.dimmerOpacity || 0);
   const [shareToast, setShareToast] = useState<string | null>(null);
@@ -278,40 +279,139 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
 
   // Share functionality with Web Share API and Clipboard Fallback
   const handleShare = async () => {
-    const shareUrl = source?.url || (typeof window !== 'undefined' ? window.location.href : '');
+    const rawUrl = source?.url || (typeof window !== 'undefined' ? window.location.href : '');
+    const shareUrl = rawUrl.startsWith('http')
+      ? rawUrl
+      : typeof window !== 'undefined'
+      ? new URL(rawUrl, window.location.origin).href
+      : rawUrl;
     const title = metadata?.title || metadata?.filename || source?.filename || 'Document';
 
+    // 1. Post message to host bridge (Flutter or React container) so host can trigger native share
+    bridge.postMessage({
+      type: 'SHARE_DOCUMENT',
+      payload: { url: shareUrl, title, filename: metadata?.filename || source?.filename },
+    });
+
+    // 2. Try Web Share API (File or URL)
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
-        await navigator.share({
-          title,
-          text: `Read ${title} on DocView`,
-          url: shareUrl,
-        });
-        return;
+        if (source?.data && typeof File !== 'undefined') {
+          const file = new File(
+            [source.data as any],
+            metadata?.filename || source?.filename || 'document.pdf',
+            { type: 'application/pdf' }
+          );
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title,
+            });
+            return;
+          }
+        }
+
+        if (shareUrl) {
+          await navigator.share({
+            title,
+            text: `Read ${title} on DocView`,
+            url: shareUrl,
+          });
+          return;
+        }
       } catch (err: any) {
-        if (err.name === 'AbortError') return;
+        if (err.name === 'AbortError') return; // User dismissed share dialog
+        console.warn('[DocView] navigator.share error:', err);
       }
     }
 
-    // Fallback: Copy URL to clipboard
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(shareUrl).then(() => {
+    // 3. Fallback: Copy URL to clipboard
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
         setShareToast('Document link copied to clipboard!');
         setTimeout(() => setShareToast(null), 3000);
-      });
-    }
+        return;
+      }
+    } catch (_) {}
+
+    // 4. Fallback: execCommand copy
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = shareUrl;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const success = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      if (success) {
+        setShareToast('Document link copied to clipboard!');
+        setTimeout(() => setShareToast(null), 3000);
+        return;
+      }
+    } catch (_) {}
+
+    setShareToast(`Link: ${shareUrl}`);
+    setTimeout(() => setShareToast(null), 5000);
   };
 
-  // Open With External App / Browser Tab
+  // Open With External App (App Chooser / External Viewer — never Share sheet)
   const handleOpenWith = () => {
-    if (source?.url) {
-      window.open(source.url, '_blank', 'noopener,noreferrer');
+    const filename = metadata?.filename || source?.filename || 'document.pdf';
+    const rawUrl = source?.url;
+    const absoluteUrl = rawUrl
+      ? rawUrl.startsWith('http')
+        ? rawUrl
+        : typeof window !== 'undefined'
+        ? new URL(rawUrl, window.location.origin).href
+        : rawUrl
+      : undefined;
+
+    // 1. Send bridge message so host app (e.g. Flutter mobile or React host) can launch native external app
+    bridge.postMessage({
+      type: 'OPEN_WITH',
+      payload: {
+        url: absoluteUrl,
+        filename,
+        mimeType: source?.mimeType || 'application/pdf',
+        hasLocalData: Boolean(source?.data),
+      },
+    });
+
+    // 2. On Android browsers with a remote/loopback HTTP(S) URL: trigger Android ACTION_VIEW intent chooser
+    const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+    if (isAndroid && absoluteUrl && /^https?:\/\//i.test(absoluteUrl)) {
+      try {
+        const urlObj = new URL(absoluteUrl);
+        const scheme = urlObj.protocol.replace(':', '');
+        const hostAndPath = `${urlObj.host}${urlObj.pathname}${urlObj.search}${urlObj.hash}`;
+        const intentUrl = `intent://${hostAndPath}#Intent;scheme=${scheme};action=android.intent.action.VIEW;type=application/pdf;end`;
+        const link = document.createElement('a');
+        link.href = intentUrl;
+        link.target = '_top';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        return;
+      } catch (err) {
+        console.warn('[DocView] Failed to construct Android intent URL:', err);
+      }
+    }
+
+    // 3. Fallback: Open in external browser tab / system PDF handler
+    if (absoluteUrl) {
+      window.open(absoluteUrl, '_blank', 'noopener,noreferrer');
+      setShareToast('Opening in external viewer...');
+      setTimeout(() => setShareToast(null), 3000);
     } else if (source?.type === 'local_bytes' && source.data) {
       const blob = new Blob([source.data as any], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       window.open(url, '_blank');
+      setShareToast('Opening PDF in new browser tab...');
       setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setTimeout(() => setShareToast(null), 3000);
     }
   };
 
@@ -366,12 +466,11 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
         totalPages={metadata?.totalPages || 0}
         zoom={zoom}
         isFullscreen={isFullscreen}
-        sidebarOpen={sidebarOpen}
         config={config}
+        visible={navbarVisible}
         onPageChange={handlePageChange}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
-        onToggleSidebar={() => setSidebarOpen((s) => !s)}
         onToggleFullscreen={handleToggleFullscreen}
         onToggleComfort={() => setComfortOpen((prev) => !prev)}
         onShare={handleShare}
@@ -456,6 +555,19 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
             dimmerOpacity={dimmerOpacity}
             onPageChange={handlePageChange}
             onZoomChange={handleZoomChange}
+            onInitialFit={(fitScale) => {
+              if (typeof initialConfig.initialZoom !== 'number') {
+                setZoom(fitScale);
+                bridge.postMessage({ type: 'ZOOM_CHANGED', payload: { zoom: fitScale } });
+              }
+            }}
+            onScrollDirectionChange={(visible) => {
+              setNavbarVisible(visible);
+              if (!visible) setComfortOpen(false);
+            }}
+            onTapViewport={() => {
+              setNavbarVisible((prev) => !prev);
+            }}
           />
         )}
 

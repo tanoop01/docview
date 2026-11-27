@@ -31,6 +31,8 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
     onPageChanged,
     onZoomChanged,
     onError,
+    onShare,
+    onOpenWith,
     onReady,
   } = props;
 
@@ -168,12 +170,22 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
       onError?.(payload);
     });
 
+    const unsubShare = hostBridge.on('SHARE_DOCUMENT', (payload) => {
+      onShare?.(payload);
+    });
+
+    const unsubOpenWith = hostBridge.on('OPEN_WITH', (payload) => {
+      onOpenWith?.(payload);
+    });
+
     return () => {
       unsubReady();
       unsubLoaded();
       unsubPage();
       unsubZoom();
       unsubError();
+      unsubShare();
+      unsubOpenWith();
       hostBridge.destroy();
     };
   }, [
@@ -183,6 +195,8 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
     onPageChanged,
     onZoomChanged,
     onError,
+    onShare,
+    onOpenWith,
   ]);
 
   return (
@@ -195,7 +209,7 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
         src={iframeSrc}
         title={filename || 'DocView Document'}
         className="w-full h-full border-none block"
-        allow="fullscreen"
+        allow="fullscreen; web-share; clipboard-write"
       />
     </div>
   );

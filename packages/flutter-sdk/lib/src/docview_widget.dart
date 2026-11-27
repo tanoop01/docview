@@ -35,6 +35,8 @@ class DocView extends StatelessWidget {
   final ValueChanged<DocumentLoadedInfo>? onDocumentLoaded;
   final ValueChanged<PageChangeInfo>? onPageChanged;
   final ValueChanged<DocumentErrorInfo>? onError;
+  final ValueChanged<ShareDocumentInfo>? onShare;
+  final ValueChanged<OpenWithInfo>? onOpenWith;
   final VoidCallback? onReady;
 
   const DocView({
@@ -51,8 +53,10 @@ class DocView extends StatelessWidget {
     this.onDocumentLoaded,
     this.onPageChanged,
     this.onError,
+    this.onShare,
+    this.onOpenWith,
     this.onReady,
-  })  : assert(
+  }) : assert(
           source != null || file != null || bytes != null,
           'Either source (URL), file, or bytes must be provided to DocView',
         ),
@@ -74,6 +78,8 @@ class DocView extends StatelessWidget {
       onDocumentLoaded: onDocumentLoaded,
       onPageChanged: onPageChanged,
       onError: onError,
+      onShare: onShare,
+      onOpenWith: onOpenWith,
       onReady: onReady,
     );
   }

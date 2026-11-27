@@ -104,7 +104,9 @@ export type OutboundMessageType =
   | 'SEARCH_RESULT'
   | 'FULLSCREEN_CHANGED'
   | 'THUMBNAILS_READY'
-  | 'OUTLINE_READY';
+  | 'OUTLINE_READY'
+  | 'SHARE_DOCUMENT'
+  | 'OPEN_WITH';
 
 export interface DocumentLoadedPayload {
   totalPages: number;
@@ -138,6 +140,19 @@ export interface SearchResultPayload {
 
 export interface FullscreenChangedPayload {
   isFullscreen: boolean;
+}
+
+export interface ShareDocumentPayload {
+  url?: string;
+  title?: string;
+  filename?: string;
+}
+
+export interface OpenWithPayload {
+  url?: string;
+  filename?: string;
+  mimeType?: string;
+  hasLocalData?: boolean;
 }
 
 export interface ViewerOutboundMessage<T = any> {

@@ -60,3 +60,42 @@ class PageChangeInfo {
     );
   }
 }
+
+class ShareDocumentInfo {
+  final String? url;
+  final String? title;
+  final String? filename;
+
+  ShareDocumentInfo({this.url, this.title, this.filename});
+
+  factory ShareDocumentInfo.fromJson(Map<String, dynamic> json) {
+    return ShareDocumentInfo(
+      url: json['url'] as String?,
+      title: json['title'] as String?,
+      filename: json['filename'] as String?,
+    );
+  }
+}
+
+class OpenWithInfo {
+  final String? url;
+  final String? filename;
+  final String? mimeType;
+  final bool hasLocalData;
+
+  OpenWithInfo({
+    this.url,
+    this.filename,
+    this.mimeType,
+    this.hasLocalData = false,
+  });
+
+  factory OpenWithInfo.fromJson(Map<String, dynamic> json) {
+    return OpenWithInfo(
+      url: json['url'] as String?,
+      filename: json['filename'] as String?,
+      mimeType: json['mimeType'] as String?,
+      hasLocalData: json['hasLocalData'] as bool? ?? false,
+    );
+  }
+}

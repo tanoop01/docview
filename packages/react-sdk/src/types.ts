@@ -4,6 +4,8 @@ import {
   DocumentErrorPayload,
   PageChangedPayload,
   ZoomChangedPayload,
+  ShareDocumentPayload,
+  OpenWithPayload,
   ZoomMode,
   ViewerTheme,
 } from '@docview/viewer-bridge';
@@ -47,6 +49,8 @@ export interface DocViewProps {
   onPageChanged?: (pageInfo: PageChangedPayload) => void;
   onZoomChanged?: (zoomInfo: ZoomChangedPayload) => void;
   onError?: (error: DocumentErrorPayload) => void;
+  onShare?: (info: ShareDocumentPayload) => void;
+  onOpenWith?: (info: OpenWithPayload) => void;
   onReady?: () => void;
 }
 

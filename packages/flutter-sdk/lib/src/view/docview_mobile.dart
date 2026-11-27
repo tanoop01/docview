@@ -21,6 +21,8 @@ Widget buildPlatformDocView({
   ValueChanged<DocumentLoadedInfo>? onDocumentLoaded,
   ValueChanged<PageChangeInfo>? onPageChanged,
   ValueChanged<DocumentErrorInfo>? onError,
+  ValueChanged<ShareDocumentInfo>? onShare,
+  ValueChanged<OpenWithInfo>? onOpenWith,
   VoidCallback? onReady,
 }) {
   return _MobileDocView(
@@ -37,6 +39,8 @@ Widget buildPlatformDocView({
     onDocumentLoaded: onDocumentLoaded,
     onPageChanged: onPageChanged,
     onError: onError,
+    onShare: onShare,
+    onOpenWith: onOpenWith,
     onReady: onReady,
   );
 }
@@ -54,6 +58,8 @@ class _MobileDocView extends StatefulWidget {
   final ValueChanged<DocumentLoadedInfo>? onDocumentLoaded;
   final ValueChanged<PageChangeInfo>? onPageChanged;
   final ValueChanged<DocumentErrorInfo>? onError;
+  final ValueChanged<ShareDocumentInfo>? onShare;
+  final ValueChanged<OpenWithInfo>? onOpenWith;
   final VoidCallback? onReady;
 
   const _MobileDocView({
@@ -70,6 +76,8 @@ class _MobileDocView extends StatefulWidget {
     this.onDocumentLoaded,
     this.onPageChanged,
     this.onError,
+    this.onShare,
+    this.onOpenWith,
     this.onReady,
   }) : super(key: key);
 
@@ -126,6 +134,14 @@ class _MobileDocViewState extends State<_MobileDocView> {
 
         case 'DOCUMENT_ERROR':
           widget.onError?.call(DocumentErrorInfo.fromJson(payload));
+          break;
+
+        case 'SHARE_DOCUMENT':
+          widget.onShare?.call(ShareDocumentInfo.fromJson(payload));
+          break;
+
+        case 'OPEN_WITH':
+          widget.onOpenWith?.call(OpenWithInfo.fromJson(payload));
           break;
       }
     } catch (e) {

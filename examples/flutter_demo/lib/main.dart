@@ -6,7 +6,7 @@ void main() {
 }
 
 class DocViewDemoApp extends StatelessWidget {
-  const DocViewDemoApp({Key? key}) : super(key: key);
+  const DocViewDemoApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +23,7 @@ class DocViewDemoApp extends StatelessWidget {
 }
 
 class DocViewDemoScreen extends StatefulWidget {
-  const DocViewDemoScreen({Key? key}) : super(key: key);
+  const DocViewDemoScreen({super.key});
 
   @override
   State<DocViewDemoScreen> createState() => _DocViewDemoScreenState();

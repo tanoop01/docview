@@ -12,9 +12,7 @@ import {
   Share2,
   ExternalLink,
   Sliders,
-  Sidebar,
   MoreVertical,
-  Check,
 } from 'lucide-react';
 import { DocViewConfig, ZoomMode } from '@docview/viewer-bridge';
 
@@ -25,12 +23,11 @@ interface ToolbarProps {
   zoom: number;
   zoomMode?: ZoomMode;
   isFullscreen: boolean;
-  sidebarOpen: boolean;
   config: DocViewConfig;
+  visible?: boolean;
   onPageChange: (page: number) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
-  onToggleSidebar: () => void;
   onToggleFullscreen: () => void;
   onToggleComfort: () => void;
   onShare: () => void;
@@ -44,12 +41,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   totalPages,
   zoom,
   isFullscreen,
-  sidebarOpen,
   config,
+  visible = true,
   onPageChange,
   onZoomIn,
   onZoomOut,
-  onToggleSidebar,
   onToggleFullscreen,
   onToggleComfort,
   onShare,
@@ -59,9 +55,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  if (config.showToolbar === false) return null;
-
-  const zoomPercent = Math.round(zoom * 100);
+  // Close menu when navbar hides
+  useEffect(() => {
+    if (!visible) {
+      setMenuOpen(false);
+    }
+  }, [visible]);
 
   // Close menu on click outside
   useEffect(() => {
@@ -76,12 +75,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [menuOpen]);
 
+  if (config.showToolbar === false) return null;
+
+  const zoomPercent = Math.round(zoom * 100);
+
   return (
-    <header className="flex items-center justify-between h-12 px-3 bg-[#2a2d2e] dark:bg-[#1f2428] text-white border-b border-[#3e4446] select-none z-30 shrink-0 text-sm relative">
+    <header
+      className={`absolute top-0 left-0 right-0 h-12 px-2 sm:px-3 bg-[#2a2d2e] dark:bg-[#1f2428] text-white border-b border-[#3e4446] select-none z-30 shrink-0 text-sm flex items-center justify-between transition-transform duration-300 ease-in-out shadow-md ${
+        visible ? 'translate-y-0' : '-translate-y-full'
+      }`}
+    >
       {/* Left: Document Title */}
-      <div className="flex items-center space-x-2 overflow-hidden max-w-[32%]">
+      <div className="flex items-center space-x-1.5 overflow-hidden min-w-0 max-w-[85px] xs:max-w-[130px] sm:max-w-[180px] md:max-w-xs shrink">
         <span
-          className="truncate font-semibold text-xs md:text-sm text-gray-200"
+          className="truncate font-semibold text-xs sm:text-sm text-gray-200"
           title={title || 'Document'}
         >
           {title || 'Document'}
@@ -89,16 +96,16 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       </div>
 
       {/* Center: Pagination & Zoom Controls */}
-      <div className="flex items-center space-x-1 sm:space-x-2">
+      <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
         {/* Pagination */}
-        <div className="flex items-center space-x-1 bg-[#1e2022] rounded px-1.5 py-0.5 border border-gray-700/50">
+        <div className="flex items-center space-x-0.5 sm:space-x-1 bg-[#1e2022] rounded px-1 sm:px-1.5 py-0.5 border border-gray-700/50">
           <button
             disabled={currentPage <= 1}
             onClick={() => onPageChange(currentPage - 1)}
             title="Previous Page"
             className="p-1 rounded hover:bg-[#3e4446] disabled:opacity-30 disabled:hover:bg-transparent"
           >
-            <ChevronLeft size={16} />
+            <ChevronLeft size={15} />
           </button>
           <div className="flex items-center text-xs">
             <input
@@ -112,9 +119,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   onPageChange(val);
                 }
               }}
-              className="w-10 text-center bg-transparent border-b border-gray-500 focus:border-blue-400 focus:outline-none text-white text-xs py-0.5 font-medium"
+              className="w-7 sm:w-10 text-center bg-transparent border-b border-gray-500 focus:border-blue-400 focus:outline-none text-white text-xs py-0.5 font-medium"
             />
-            <span className="text-gray-400 mx-1">/</span>
+            <span className="text-gray-400 mx-0.5 sm:mx-1">/</span>
             <span className="text-gray-400 font-medium">{totalPages || 1}</span>
           </div>
           <button
@@ -123,20 +130,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             title="Next Page"
             className="p-1 rounded hover:bg-[#3e4446] disabled:opacity-30 disabled:hover:bg-transparent"
           >
-            <ChevronRight size={16} />
+            <ChevronRight size={15} />
           </button>
         </div>
 
-        {/* Zoom Controls (Zoom In / 100% / Zoom Out) */}
-        <div className="flex items-center space-x-1 bg-[#1e2022] rounded px-1.5 py-0.5 border border-gray-700/50">
+        {/* Zoom Controls (Zoom In / % / Zoom Out) */}
+        <div className="flex items-center space-x-0.5 sm:space-x-1 bg-[#1e2022] rounded px-1 sm:px-1.5 py-0.5 border border-gray-700/50">
           <button
             onClick={onZoomOut}
             title="Zoom Out"
             className="p-1 rounded hover:bg-[#3e4446] text-gray-300 hover:text-white"
           >
-            <ZoomOut size={16} />
+            <ZoomOut size={15} />
           </button>
-          <span className="text-xs font-semibold text-gray-200 w-11 text-center">
+          <span className="text-xs font-semibold text-gray-200 w-9 sm:w-11 text-center">
             {zoomPercent}%
           </span>
           <button
@@ -144,33 +151,33 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             title="Zoom In"
             className="p-1 rounded hover:bg-[#3e4446] text-gray-300 hover:text-white"
           >
-            <ZoomIn size={16} />
+            <ZoomIn size={15} />
           </button>
         </div>
       </div>
 
-      {/* Right: Fullscreen Toggle & Dropdown Menu */}
-      <div className="flex items-center space-x-1 relative" ref={menuRef}>
-        {/* Fullscreen Toggle */}
+      {/* Right: Fullscreen Toggle on Navbar & Three-dot Menu */}
+      <div className="flex items-center space-x-0.5 sm:space-x-1 relative shrink-0" ref={menuRef}>
+        {/* Fullscreen Button directly on navbar */}
         {config.allowFullscreen !== false && (
           <button
             onClick={onToggleFullscreen}
             title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            className="p-1.5 rounded hover:bg-[#3e4446] text-gray-300 hover:text-white transition-colors"
+            className="p-1 sm:p-1.5 rounded hover:bg-[#3e4446] text-gray-300 hover:text-white transition-colors"
           >
-            {isFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
         )}
 
-        {/* Dropdown Menu Toggle (Holds all other options) */}
+        {/* Three-dot Menu Toggle */}
         <button
           onClick={() => setMenuOpen((prev) => !prev)}
           title="More Options"
-          className={`p-1.5 rounded hover:bg-[#3e4446] transition-colors ${
+          className={`p-1 sm:p-1.5 rounded hover:bg-[#3e4446] transition-colors ${
             menuOpen ? 'bg-[#3e4446] text-blue-400' : 'text-gray-300 hover:text-white'
           }`}
         >
-          <MoreVertical size={18} />
+          <MoreVertical size={17} />
         </button>
 
         {/* Dropdown Menu Content */}
@@ -185,10 +192,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               className="w-full flex items-center space-x-2.5 px-3 py-2 hover:bg-[#33373b] text-left transition-colors"
             >
               <Sliders size={15} className="text-amber-400" />
-              <span>Reading Comfort (Sepia)</span>
+              <span>Reading Comfort</span>
             </button>
 
-            {/* Share */}
+            {/* Share Document */}
             <button
               onClick={() => {
                 setMenuOpen(false);
@@ -200,7 +207,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <span>Share Document</span>
             </button>
 
-            {/* Open With External Apps */}
+            {/* Open With External App */}
             <button
               onClick={() => {
                 setMenuOpen(false);
@@ -212,7 +219,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <span>Open With External App</span>
             </button>
 
-            {/* Download */}
+            {/* Download File */}
             {config.allowDownload !== false && onDownload && (
               <button
                 onClick={() => {
@@ -224,25 +231,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 <Download size={15} className="text-purple-400" />
                 <span>Download File</span>
               </button>
-            )}
-
-            {/* Page Thumbnails Sidebar */}
-            {config.showSidebar !== false && (
-              <div className="pt-1 mt-1 border-t border-[#3e4446]">
-                <button
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onToggleSidebar();
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2 hover:bg-[#33373b] text-left transition-colors"
-                >
-                  <div className="flex items-center space-x-2.5">
-                    <Sidebar size={15} className="text-gray-400" />
-                    <span>Page Thumbnails</span>
-                  </div>
-                  {sidebarOpen && <Check size={14} className="text-blue-400" />}
-                </button>
-              </div>
             )}
           </div>
         )}
