@@ -44,6 +44,7 @@ export interface DocViewConfig {
   scrollMode?: ViewerScrollMode;
   showEmptyState?: boolean;
   embedded?: boolean;
+  showBackButton?: boolean;
   sepiaPreset?: SepiaPreset;
   dimmerOpacity?: number;
 }
@@ -106,7 +107,8 @@ export type OutboundMessageType =
   | 'THUMBNAILS_READY'
   | 'OUTLINE_READY'
   | 'SHARE_DOCUMENT'
-  | 'OPEN_WITH';
+  | 'OPEN_WITH'
+  | 'NAVIGATE_BACK';
 
 export interface DocumentLoadedPayload {
   totalPages: number;

@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import {
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   ZoomIn,
@@ -25,6 +26,8 @@ interface ToolbarProps {
   isFullscreen: boolean;
   config: DocViewConfig;
   visible?: boolean;
+  showBackButton?: boolean;
+  onBack?: () => void;
   onPageChange: (page: number) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -43,6 +46,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   isFullscreen,
   config,
   visible = true,
+  showBackButton = false,
+  onBack,
   onPageChange,
   onZoomIn,
   onZoomOut,
@@ -85,8 +90,18 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         visible ? 'translate-y-0' : '-translate-y-full'
       }`}
     >
-      {/* Left: Document Title */}
-      <div className="flex items-center space-x-1.5 overflow-hidden min-w-0 max-w-[85px] xs:max-w-[130px] sm:max-w-[180px] md:max-w-xs shrink">
+      {/* Left: Back Button (when embedded/enabled) & Document Title */}
+      <div className="flex items-center space-x-1.5 overflow-hidden min-w-0 max-w-[115px] xs:max-w-[155px] sm:max-w-[210px] md:max-w-xs shrink">
+        {showBackButton && (
+          <button
+            onClick={onBack}
+            title="Back"
+            aria-label="Back"
+            className="p-1 sm:p-1.5 rounded hover:bg-[#3e4446] text-gray-200 hover:text-white transition-colors shrink-0"
+          >
+            <ArrowLeft size={17} />
+          </button>
+        )}
         <span
           className="truncate font-semibold text-xs sm:text-sm text-gray-200"
           title={title || 'Document'}

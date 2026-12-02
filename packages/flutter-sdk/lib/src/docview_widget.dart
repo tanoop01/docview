@@ -28,6 +28,9 @@ class DocView extends StatelessWidget {
   /// Initial page
   final int initialPage;
 
+  /// Show back button in viewer navbar
+  final bool showBackButton;
+
   /// Optional controller for programmatic manipulation
   final DocViewController? controller;
 
@@ -37,6 +40,7 @@ class DocView extends StatelessWidget {
   final ValueChanged<DocumentErrorInfo>? onError;
   final ValueChanged<ShareDocumentInfo>? onShare;
   final ValueChanged<OpenWithInfo>? onOpenWith;
+  final VoidCallback? onBack;
   final VoidCallback? onReady;
 
   const DocView({
@@ -49,12 +53,14 @@ class DocView extends StatelessWidget {
     this.allowDownload = true,
     this.allowPrint = true,
     this.initialPage = 1,
+    this.showBackButton = true,
     this.controller,
     this.onDocumentLoaded,
     this.onPageChanged,
     this.onError,
     this.onShare,
     this.onOpenWith,
+    this.onBack,
     this.onReady,
   }) : assert(
           source != null || file != null || bytes != null,
@@ -74,12 +80,14 @@ class DocView extends StatelessWidget {
       allowDownload: allowDownload,
       allowPrint: allowPrint,
       initialPage: initialPage,
+      showBackButton: showBackButton,
       controller: controller,
       onDocumentLoaded: onDocumentLoaded,
       onPageChanged: onPageChanged,
       onError: onError,
       onShare: onShare,
       onOpenWith: onOpenWith,
+      onBack: onBack,
       onReady: onReady,
     );
   }

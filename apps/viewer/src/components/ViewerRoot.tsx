@@ -72,6 +72,11 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
     return true;
   }, [config.showEmptyState, isEmbedded]);
 
+  const shouldShowBackButton = useMemo(() => {
+    if (typeof config.showBackButton === 'boolean') return config.showBackButton;
+    return isEmbedded;
+  }, [config.showBackButton, isEmbedded]);
+
   // Document loading routine
   const loadDocument = useCallback(
     async (docSource: DocumentSource) => {
@@ -185,6 +190,7 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
       const downloadParam = params.get('allowDownload');
       const embeddedParam = params.get('embedded');
       const emptyStateParam = params.get('showEmptyState');
+      const backButtonParam = params.get('showBackButton');
       const sepiaParam = params.get('sepia') as SepiaPreset;
       const dimmerParam = params.get('dimmer');
 
@@ -196,6 +202,9 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
       }
       if (emptyStateParam !== null) {
         setConfig((prev) => ({ ...prev, showEmptyState: emptyStateParam === 'true' }));
+      }
+      if (backButtonParam !== null) {
+        setConfig((prev) => ({ ...prev, showBackButton: backButtonParam === 'true' }));
       }
       if (sepiaParam && ['default', 'cream', 'sepia', 'parchment'].includes(sepiaParam)) {
         setSepiaPreset(sepiaParam);
@@ -415,6 +424,14 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
     }
   };
 
+  // Back navigation action (notifies host app via bridge)
+  const handleBack = useCallback(() => {
+    bridge.postMessage({ type: 'NAVIGATE_BACK', payload: {} });
+    if (!isEmbedded && typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+    }
+  }, [bridge, isEmbedded]);
+
   // Download action
   const handleDownload = () => {
     if (source?.url) {
@@ -468,6 +485,8 @@ export const ViewerRoot: React.FC<ViewerRootProps> = ({
         isFullscreen={isFullscreen}
         config={config}
         visible={navbarVisible}
+        showBackButton={shouldShowBackButton}
+        onBack={handleBack}
         onPageChange={handlePageChange}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}

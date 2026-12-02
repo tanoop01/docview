@@ -27,12 +27,14 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
     initialZoom = 'fit-width',
     showToolbar = true,
     showSidebar = true,
+    showBackButton = true,
     onDocumentLoaded,
     onPageChanged,
     onZoomChanged,
     onError,
     onShare,
     onOpenWith,
+    onBack,
     onReady,
   } = props;
 
@@ -72,8 +74,9 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
       initialZoom,
       showToolbar,
       showSidebar,
+      showBackButton,
     }),
-    [theme, allowDownload, allowPrint, allowFullscreen, initialPage, initialZoom, showToolbar, showSidebar]
+    [theme, allowDownload, allowPrint, allowFullscreen, initialPage, initialZoom, showToolbar, showSidebar, showBackButton]
   );
 
   // Construct iframe viewer URL (avoid cross-origin blob: URLs in query string!)
@@ -91,6 +94,7 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
       showEmptyState: 'false',
       allowDownload: String(allowDownload),
       allowPrint: String(allowPrint),
+      showBackButton: String(showBackButton),
     });
 
     // Case B: Direct remote URL (string)
@@ -178,6 +182,14 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
       onOpenWith?.(payload);
     });
 
+    const unsubBack = hostBridge.on('NAVIGATE_BACK', () => {
+      if (onBack) {
+        onBack();
+      } else if (typeof window !== 'undefined' && window.history.length > 1) {
+        window.history.back();
+      }
+    });
+
     return () => {
       unsubReady();
       unsubLoaded();
@@ -186,6 +198,7 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
       unsubError();
       unsubShare();
       unsubOpenWith();
+      unsubBack();
       hostBridge.destroy();
     };
   }, [
@@ -197,6 +210,7 @@ export const DocView = forwardRef<DocViewRef, DocViewProps>((props, ref) => {
     onError,
     onShare,
     onOpenWith,
+    onBack,
   ]);
 
   return (

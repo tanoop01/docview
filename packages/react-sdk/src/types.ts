@@ -43,6 +43,8 @@ export interface DocViewProps {
   showToolbar?: boolean;
   /** Show sidebar (thumbnails/outline) */
   showSidebar?: boolean;
+  /** Show back button in the viewer navbar */
+  showBackButton?: boolean;
 
   // Event Callbacks
   onDocumentLoaded?: (info: DocumentLoadedPayload) => void;
@@ -51,6 +53,7 @@ export interface DocViewProps {
   onError?: (error: DocumentErrorPayload) => void;
   onShare?: (info: ShareDocumentPayload) => void;
   onOpenWith?: (info: OpenWithPayload) => void;
+  onBack?: () => void;
   onReady?: () => void;
 }
 

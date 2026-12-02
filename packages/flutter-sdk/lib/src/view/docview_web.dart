@@ -17,12 +17,14 @@ Widget buildPlatformDocView({
   required bool allowDownload,
   required bool allowPrint,
   required int initialPage,
+  bool showBackButton = true,
   DocViewController? controller,
   ValueChanged<DocumentLoadedInfo>? onDocumentLoaded,
   ValueChanged<PageChangeInfo>? onPageChanged,
   ValueChanged<DocumentErrorInfo>? onError,
   ValueChanged<ShareDocumentInfo>? onShare,
   ValueChanged<OpenWithInfo>? onOpenWith,
+  VoidCallback? onBack,
   VoidCallback? onReady,
 }) {
   return _WebDocView(
@@ -34,12 +36,14 @@ Widget buildPlatformDocView({
     allowDownload: allowDownload,
     allowPrint: allowPrint,
     initialPage: initialPage,
+    showBackButton: showBackButton,
     controller: controller,
     onDocumentLoaded: onDocumentLoaded,
     onPageChanged: onPageChanged,
     onError: onError,
     onShare: onShare,
     onOpenWith: onOpenWith,
+    onBack: onBack,
     onReady: onReady,
   );
 }
@@ -52,12 +56,14 @@ class _WebDocView extends StatefulWidget {
   final bool allowDownload;
   final bool allowPrint;
   final int initialPage;
+  final bool showBackButton;
   final DocViewController? controller;
   final ValueChanged<DocumentLoadedInfo>? onDocumentLoaded;
   final ValueChanged<PageChangeInfo>? onPageChanged;
   final ValueChanged<DocumentErrorInfo>? onError;
   final ValueChanged<ShareDocumentInfo>? onShare;
   final ValueChanged<OpenWithInfo>? onOpenWith;
+  final VoidCallback? onBack;
   final VoidCallback? onReady;
 
   const _WebDocView({
@@ -69,12 +75,14 @@ class _WebDocView extends StatefulWidget {
     required this.allowDownload,
     required this.allowPrint,
     required this.initialPage,
+    this.showBackButton = true,
     this.controller,
     this.onDocumentLoaded,
     this.onPageChanged,
     this.onError,
     this.onShare,
     this.onOpenWith,
+    this.onBack,
     this.onReady,
   }) : super(key: key);
 
@@ -92,7 +100,7 @@ class _WebDocViewState extends State<_WebDocView> {
     super.initState();
 
     final themeStr = widget.theme == DocViewTheme.light ? 'light' : 'dark';
-    final viewerBase = 'http://localhost:3000';
+    final viewerBase = 'https://docview-nu.vercel.app';
 
     final queryParams = <String, String>{
       'theme': themeStr,
@@ -100,6 +108,7 @@ class _WebDocViewState extends State<_WebDocView> {
       'showEmptyState': 'false',
       'allowDownload': widget.allowDownload.toString(),
       'allowPrint': widget.allowPrint.toString(),
+      'showBackButton': widget.showBackButton.toString(),
     };
 
     if (widget.bytes == null && widget.source != null && widget.source!.isNotEmpty) {
@@ -151,6 +160,12 @@ class _WebDocViewState extends State<_WebDocView> {
             widget.onShare?.call(ShareDocumentInfo.fromJson(payload));
           } else if (type == 'OPEN_WITH') {
             widget.onOpenWith?.call(OpenWithInfo.fromJson(payload));
+          } else if (type == 'NAVIGATE_BACK') {
+            if (widget.onBack != null) {
+              widget.onBack!.call();
+            } else if (mounted) {
+              Navigator.of(context).maybePop();
+            }
           }
         }
       } catch (_) {}
